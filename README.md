@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # AI-Assisted Student Performance Analyzer
 
 CC-APPSDEV22 capstone. Teachers enter grades, attendance and participation. The API computes a risk level and
@@ -75,3 +76,6 @@ Set `Groq:BaseUrl` to `http://localhost:11434/v1/chat/completions` and `Groq:Mod
 - **Admin:** users, subjects, everything
 - **Teacher:** students, records and AI analysis for their own subjects
 - **Student:** own progress and study plan only
+=======
+# CC-APPSDEV22-Final-DOCOY
+>>>>>>> 3fadc6eddbf8ef35219aadfadd6a2d8addff3a45
