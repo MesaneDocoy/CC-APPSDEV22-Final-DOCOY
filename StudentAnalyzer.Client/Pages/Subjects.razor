@@ -1,0 +1,117 @@
+@page "/subjects"
+@inject StudentApiClient Api
+@inject ToastService Toast
+
+<div class="page-head">
+    <div><h2>Subjects</h2><p class="muted">@subjects.Count total</p></div>
+    <div class="row">
+        <button class="btn primary" @onclick="OpenCreate">Add Subject</button>
+        <button class="btn" @onclick="Load">Refresh</button>
+    </div>
+</div>
+
+@if (loading) { <div class="skeleton"></div><div class="skeleton"></div> }
+else if (error != null) { <div class="alert error">@error</div> }
+else if (!subjects.Any()) { <p class="muted">No subjects yet.</p> }
+else
+{
+    <table class="table">
+        <thead><tr><th>Code</th><th>Name</th><th>Teacher</th><th>Actions</th></tr></thead>
+        <tbody>
+        @foreach (var s in subjects)
+        {
+            <tr>
+                <td>@s.Code</td><td>@s.Name</td><td>@s.TeacherName</td>
+                <td class="row">
+                    <button class="btn small" @onclick="() => OpenEdit(s)">Edit</button>
+                    <button class="btn small danger-soft" @onclick="() => toDelete = s">Delete</button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@if (showForm)
+{
+    <div class="overlay">
+        <div class="modal">
+            <h3>@(editingId == null ? "Add Subject" : "Edit Subject")</h3>
+            @if (formError != null) { <div class="alert error">@formError</div> }
+            <EditForm Model="form" OnValidSubmit="Save">
+                <DataAnnotationsValidator />
+                <label>Code</label>
+                <InputText @bind-Value="form.Code" class="input" />
+                <label>Name</label>
+                <InputText @bind-Value="form.Name" class="input" />
+                <label>Teacher</label>
+                <InputSelect @bind-Value="form.TeacherId" class="input">
+                    <option value="0">Select teacher...</option>
+                    @foreach (var t in teachers) { <option value="@t.Id">@t.FullName</option> }
+                </InputSelect>
+                <ValidationSummary />
+                <div class="actions">
+                    <button type="button" class="btn" @onclick="() => showForm = false">Cancel</button>
+                    <button class="btn primary" disabled="@saving">Save</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<ConfirmModal Show="@(toDelete != null)" Title="Delete subject?"
+              Message="@($"This deletes {toDelete?.Code} with all its enrollments, grades and records.")"
+              OnConfirm="ConfirmDelete" OnCancel="() => toDelete = null" />
+
+@code {
+    private List<SubjectDto> subjects = new();
+    private List<UserDto> teachers = new();
+    private bool loading = true, showForm, saving;
+    private string? error, formError;
+    private int? editingId;
+    private SubjectForm form = new();
+    private SubjectDto? toDelete;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        loading = true; error = null;
+        try
+        {
+            subjects = await Api.GetSubjectsAsync();
+            teachers = await Api.GetUsersAsync("Teacher");
+        }
+        catch (ApiException ex) { error = ex.Message; }
+        loading = false;
+    }
+
+    private void OpenCreate() { editingId = null; form = new(); formError = null; showForm = true; }
+    private void OpenEdit(SubjectDto s)
+    {
+        editingId = s.Id; formError = null; showForm = true;
+        form = new SubjectForm { Code = s.Code, Name = s.Name, TeacherId = s.TeacherId };
+    }
+
+    private async Task Save()
+    {
+        saving = true; formError = null;
+        try
+        {
+            if (editingId == null) await Api.CreateSubjectAsync(form);
+            else await Api.UpdateSubjectAsync(editingId.Value, form);
+            Toast.Success("Subject saved.");
+            showForm = false;
+            await Load();
+        }
+        catch (ApiException ex) { formError = ex.Message; Toast.Error(ex.Message); }
+        saving = false;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (toDelete == null) return;
+        try { await Api.DeleteSubjectAsync(toDelete.Id); Toast.Success("Subject deleted."); toDelete = null; await Load(); }
+        catch (ApiException ex) { Toast.Error(ex.Message); toDelete = null; }
+    }
+}

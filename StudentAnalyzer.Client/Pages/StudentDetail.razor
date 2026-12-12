@@ -1,0 +1,235 @@
+@page "/students/{Id:int}"
+@inject StudentApiClient Api
+@inject ToastService Toast
+
+<p><a href="students">&larr; Back to students</a></p>
+
+@if (loading) { <div class="skeleton"></div><div class="skeleton"></div> }
+else if (error != null) { <div class="alert error">@error</div> }
+else if (student != null)
+{
+    <div class="page-head">
+        <div><h2>@student.FullName</h2><p class="muted">@student.StudentNumber &middot; @student.Section &middot; @student.Email</p></div>
+        <button class="btn" @onclick="Load">Refresh</button>
+    </div>
+
+    <h3>Performance by subject</h3>
+    @if (!analyses.Any()) { <p class="muted">Not enrolled in any of your subjects yet.</p> }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>Subject</th><th>Grade avg</th><th>Attendance</th><th>Participation</th><th>Predicted</th><th>Risk</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var a in analyses)
+            {
+                <tr>
+                    <td>@a.SubjectCode &ndash; @a.SubjectName</td>
+                    <td>@a.GradeAverage%</td>
+                    <td>@a.AttendancePct%</td>
+                    <td>@a.ParticipationAvg / 5</td>
+                    <td>@a.PredictedGrade%</td>
+                    <td><RiskBadge Risk="@a.Risk" /></td>
+                    <td>
+                        <button class="btn small primary" disabled="@(aiBusy == a.EnrollmentId)" @onclick="() => Analyze(a.EnrollmentId)">
+                            @(aiBusy == a.EnrollmentId ? "Analyzing..." : "Analyze with AI")
+                        </button>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+    @if (aiError != null) { <div class="alert error">@aiError</div> }
+
+    @if (reports.Any())
+    {
+        <h3>AI reports</h3>
+        @foreach (var r in reports) { <AiReportCard Report="r" /> }
+    }
+
+    @if (enrollments.Any())
+    {
+        <h3>Record entry</h3>
+        <div class="grid3">
+            <div class="card">
+                <h4>Add grade</h4>
+                <EditForm Model="gradeForm" OnValidSubmit="SaveGrade">
+                    <DataAnnotationsValidator />
+                    <InputSelect @bind-Value="gradeForm.EnrollmentId" class="input">
+                        <option value="0">Select subject...</option>
+                        @foreach (var e in enrollments) { <option value="@e.Id">@e.SubjectCode</option> }
+                    </InputSelect>
+                    <InputText @bind-Value="gradeForm.Component" class="input" placeholder="e.g. Quiz 3" />
+                    <div class="row">
+                        <InputNumber @bind-Value="gradeForm.Score" class="input" placeholder="Score" />
+                        <InputNumber @bind-Value="gradeForm.MaxScore" class="input" placeholder="Max" />
+                    </div>
+                    <ValidationSummary />
+                    <button class="btn primary full">Save grade</button>
+                </EditForm>
+            </div>
+            <div class="card">
+                <h4>Add attendance</h4>
+                <EditForm Model="attForm" OnValidSubmit="SaveAttendance">
+                    <DataAnnotationsValidator />
+                    <InputSelect @bind-Value="attForm.EnrollmentId" class="input">
+                        <option value="0">Select subject...</option>
+                        @foreach (var e in enrollments) { <option value="@e.Id">@e.SubjectCode</option> }
+                    </InputSelect>
+                    <InputDate @bind-Value="attForm.Date" class="input" />
+                    <InputSelect @bind-Value="attForm.Status" class="input">
+                        <option>Present</option><option>Late</option><option>Absent</option>
+                    </InputSelect>
+                    <ValidationSummary />
+                    <button class="btn primary full">Save attendance</button>
+                </EditForm>
+            </div>
+            <div class="card">
+                <h4>Add participation</h4>
+                <EditForm Model="partForm" OnValidSubmit="SaveParticipation">
+                    <DataAnnotationsValidator />
+                    <InputSelect @bind-Value="partForm.EnrollmentId" class="input">
+                        <option value="0">Select subject...</option>
+                        @foreach (var e in enrollments) { <option value="@e.Id">@e.SubjectCode</option> }
+                    </InputSelect>
+                    <InputDate @bind-Value="partForm.Date" class="input" />
+                    <InputNumber @bind-Value="partForm.Score" class="input" placeholder="1 to 5" />
+                    <ValidationSummary />
+                    <button class="btn primary full">Save participation</button>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    <h3>Enrollment</h3>
+    <div class="card">
+        @if (enrollments.Any())
+        {
+            <p class="muted">Enrolled:</p>
+            <div class="row wrap">
+                @foreach (var e in enrollments)
+                {
+                    <span class="chip">@e.SubjectCode <button class="x" title="Unenroll" @onclick="() => AskUnenroll(e)">&times;</button></span>
+                }
+            </div>
+        }
+        <p class="muted">Add to subjects:</p>
+        @if (!available.Any()) { <p class="muted">No more subjects available.</p> }
+        else
+        {
+            <div class="row wrap">
+                @foreach (var s in available)
+                {
+                    <label class="check"><input type="checkbox" @onchange="e => Toggle(s.Id, (bool)e.Value!)" /> @s.Code</label>
+                }
+            </div>
+            <button class="btn primary" disabled="@(!selected.Any())" @onclick="Enroll">Enroll selected</button>
+        }
+    </div>
+}
+
+<ConfirmModal Show="@(toUnenroll != null)" Title="Remove from subject?" ConfirmText="Remove"
+              Message="@($"This removes {toUnenroll?.SubjectCode} and all grades, attendance and participation for it.")"
+              OnConfirm="ConfirmUnenroll" OnCancel="() => toUnenroll = null" />
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private StudentDto? student;
+    private List<EnrollmentDto> enrollments = new();
+    private List<AnalysisDto> analyses = new();
+    private List<AiReportDto> reports = new();
+    private List<SubjectDto> subjects = new();
+    private HashSet<int> selected = new();
+    private bool loading = true;
+    private string? error, aiError;
+    private int aiBusy;
+    private EnrollmentDto? toUnenroll;
+
+    private GradeForm gradeForm = new();
+    private AttendanceForm attForm = new();
+    private ParticipationForm partForm = new();
+
+    private IEnumerable<SubjectDto> available => subjects.Where(s => enrollments.All(e => e.SubjectId != s.Id));
+
+    protected override async Task OnParametersSetAsync() => await Load();
+
+    private async Task Load()
+    {
+        loading = true; error = null; selected.Clear();
+        try
+        {
+            student = await Api.GetStudentAsync(Id);
+            enrollments = await Api.GetEnrollmentsAsync(Id);
+            analyses = await Api.GetStudentAnalysisAsync(Id);
+            reports = await Api.GetReportsAsync(Id);
+            subjects = await Api.GetSubjectsAsync();
+        }
+        catch (ApiException ex) { error = ex.Message; }
+        loading = false;
+    }
+
+    private async Task Analyze(int enrollmentId)
+    {
+        aiBusy = enrollmentId; aiError = null;
+        try
+        {
+            await Api.GenerateReportAsync(enrollmentId);
+            reports = await Api.GetReportsAsync(Id);
+            Toast.Success("AI report generated.");
+        }
+        catch (ApiException ex) { aiError = ex.Message; Toast.Error(ex.Message); }
+        aiBusy = 0;
+    }
+
+    private async Task Run(Func<Task> action, string ok)
+    {
+        try
+        {
+            await action();
+            Toast.Success(ok);
+            analyses = await Api.GetStudentAnalysisAsync(Id);
+        }
+        catch (ApiException ex) { Toast.Error(ex.Message); }
+    }
+
+    private Task SaveGrade() => Run(async () =>
+    {
+        await Api.AddGradeAsync(gradeForm);
+        gradeForm = new GradeForm { EnrollmentId = gradeForm.EnrollmentId };
+    }, "Grade saved.");
+
+    private Task SaveAttendance() => Run(() => Api.AddAttendanceAsync(attForm), "Attendance saved.");
+    private Task SaveParticipation() => Run(() => Api.AddParticipationAsync(partForm), "Participation saved.");
+
+    private void Toggle(int subjectId, bool on)
+    {
+        if (on) selected.Add(subjectId); else selected.Remove(subjectId);
+    }
+
+    private async Task Enroll()
+    {
+        try
+        {
+            await Api.EnrollAsync(Id, selected.ToList());
+            Toast.Success("Enrolled.");
+            await Load();
+        }
+        catch (ApiException ex) { Toast.Error(ex.Message); }
+    }
+
+    private void AskUnenroll(EnrollmentDto e) => toUnenroll = e;
+
+    private async Task ConfirmUnenroll()
+    {
+        if (toUnenroll == null) return;
+        try
+        {
+            await Api.UnenrollAsync(toUnenroll.Id);
+            Toast.Success("Removed from subject.");
+            toUnenroll = null;
+            await Load();
+        }
+        catch (ApiException ex) { Toast.Error(ex.Message); toUnenroll = null; }
+    }
+}

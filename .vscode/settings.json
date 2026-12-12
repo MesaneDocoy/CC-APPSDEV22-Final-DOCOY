@@ -1,0 +1,4 @@
+{
+  "dotnet.defaultSolution": "StudentAnalyzer.sln",
+  "files.exclude": { "**/bin": true, "**/obj": true }
+}

@@ -1,0 +1,141 @@
+@page "/students"
+@inject StudentApiClient Api
+@inject ToastService Toast
+
+<div class="page-head">
+    <div><h2>Students</h2><p class="muted">@students.Count total</p></div>
+    <div class="row">
+        <button class="btn primary" @onclick="OpenCreate">Add Student</button>
+        <button class="btn" @onclick="Load">Refresh</button>
+    </div>
+</div>
+
+<input class="input search" placeholder="Search by name, email or number..." @bind="search" @bind:event="oninput" />
+
+@if (loading) { <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div> }
+else if (error != null) { <div class="alert error">@error</div> }
+else if (!Filtered.Any()) { <p class="muted">No students found.</p> }
+else
+{
+    <table class="table">
+        <thead><tr><th>No.</th><th>Name</th><th>Email</th><th>Section</th><th>Actions</th></tr></thead>
+        <tbody>
+        @foreach (var s in Filtered)
+        {
+            <tr>
+                <td>@s.StudentNumber</td>
+                <td>@s.FullName</td>
+                <td>@s.Email</td>
+                <td>@s.Section</td>
+                <td class="row">
+                    <a class="btn small primary" href="students/@s.Id">Open</a>
+                    <button class="btn small" @onclick="() => OpenEdit(s)">Edit</button>
+                    <button class="btn small danger-soft" @onclick="() => AskDelete(s)">Delete</button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@if (showForm)
+{
+    <div class="overlay">
+        <div class="modal">
+            <h3>@(editingId == null ? "Add Student" : "Edit Student")</h3>
+            @if (formError != null) { <div class="alert error">@formError</div> }
+            <EditForm Model="form" OnValidSubmit="Save">
+                <DataAnnotationsValidator />
+                <label>Full name</label>
+                <InputText @bind-Value="form.FullName" class="input" />
+                <label>Email</label>
+                <InputText @bind-Value="form.Email" class="input" disabled="@(editingId != null)" />
+                @if (editingId == null)
+                {
+                    <label>Temporary password (min 6 characters)</label>
+                    <InputText type="password" @bind-Value="form.Password" class="input" />
+                }
+                <label>Student number</label>
+                <InputText @bind-Value="form.StudentNumber" class="input" />
+                <label>Section</label>
+                <InputText @bind-Value="form.Section" class="input" />
+                <ValidationSummary />
+                <div class="actions">
+                    <button type="button" class="btn" @onclick="() => showForm = false">Cancel</button>
+                    <button class="btn primary" disabled="@saving">@(saving ? "Saving..." : "Save")</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<ConfirmModal Show="@(toDelete != null)" Busy="deleting"
+              Title="Delete student?"
+              Message="@($"This permanently removes {toDelete?.FullName} and all of their records.")"
+              OnConfirm="ConfirmDelete" OnCancel="() => toDelete = null" />
+
+@code {
+    private List<StudentDto> students = new();
+    private bool loading = true, showForm, saving, deleting;
+    private string? error, formError, search;
+    private int? editingId;
+    private StudentForm form = new();
+    private StudentDto? toDelete;
+
+    private IEnumerable<StudentDto> Filtered => string.IsNullOrWhiteSpace(search) ? students :
+        students.Where(s => s.FullName.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || s.Email.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || s.StudentNumber.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        loading = true; error = null;
+        try { students = await Api.GetStudentsAsync(); }
+        catch (ApiException ex) { error = ex.Message; }
+        loading = false;
+    }
+
+    private void OpenCreate() { editingId = null; form = new(); formError = null; showForm = true; }
+
+    private void OpenEdit(StudentDto s)
+    {
+        editingId = s.Id; formError = null; showForm = true;
+        form = new StudentForm { FullName = s.FullName, Email = s.Email, StudentNumber = s.StudentNumber, Section = s.Section };
+    }
+
+    private async Task Save()
+    {
+        formError = null;
+        if (editingId == null && form.Password.Length < 6) { formError = "Password must be at least 6 characters."; return; }
+        saving = true;
+        try
+        {
+            if (editingId == null) await Api.CreateStudentAsync(form);
+            else await Api.UpdateStudentAsync(editingId.Value, form);
+            Toast.Success(editingId == null ? "Student added." : "Student updated.");
+            showForm = false;
+            await Load();
+        }
+        catch (ApiException ex) { formError = ex.Message; Toast.Error(ex.Message); }
+        saving = false;
+    }
+
+    private void AskDelete(StudentDto s) => toDelete = s;
+
+    private async Task ConfirmDelete()
+    {
+        if (toDelete == null) return;
+        deleting = true;
+        try
+        {
+            await Api.DeleteStudentAsync(toDelete.Id);
+            Toast.Success("Student deleted.");
+            toDelete = null;
+            await Load();
+        }
+        catch (ApiException ex) { Toast.Error(ex.Message); }
+        deleting = false;
+    }
+}

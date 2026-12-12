@@ -1,0 +1,26 @@
+<div class="card ai">
+    <div class="between">
+        <div>
+            <strong>@Report.SubjectName</strong>
+            <div class="muted small">@Report.Model &middot; @Report.CreatedAt.ToLocalTime().ToString("MMM d, h:mm tt")</div>
+        </div>
+        <div><RiskBadge Risk="@Report.Risk" /> <span class="muted">Predicted @Report.PredictedGrade%</span></div>
+    </div>
+    <hr />
+    <h4>Overview</h4>
+    <p>@Report.Overview</p>
+    <div class="two-col">
+        <div>
+            <h4>Why this risk level</h4>
+            <ul>@foreach (var r in Report.RiskReasons) { <li>@r</li> }</ul>
+        </div>
+        <div>
+            <h4>Study / intervention plan</h4>
+            <ul>@foreach (var s in Report.StudyPlan) { <li>@s</li> }</ul>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public AiReportDto Report { get; set; } = new();
+}

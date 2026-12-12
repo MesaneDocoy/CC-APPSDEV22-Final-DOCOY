@@ -1,0 +1,61 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthState Auth
+@inject NavigationManager Nav
+@inject ToastService Toast
+
+<div class="shell">
+    @if (Auth.IsLoggedIn)
+    {
+        <header class="topbar">
+            <div class="brand">Student Performance Analyzer</div>
+            <nav>
+                @if (Auth.IsStaff)
+                {
+                    <NavLink href="" Match="NavLinkMatch.All">Dashboard</NavLink>
+                    <NavLink href="students">Students</NavLink>
+                }
+                @if (Auth.Role == "Admin")
+                {
+                    <NavLink href="subjects">Subjects</NavLink>
+                    <NavLink href="users">Users</NavLink>
+                }
+                @if (Auth.Role == "Student")
+                {
+                    <NavLink href="my-progress">My Progress</NavLink>
+                }
+            </nav>
+            <div class="who">
+                <span>@Auth.Current!.FullName <small>(@Auth.Role)</small></span>
+                <button class="btn small" @onclick="Logout">Log out</button>
+            </div>
+        </header>
+    }
+    <main class="content">
+        @if (!ready) { <p class="muted">Loading...</p> } else { @Body }
+    </main>
+    <ToastContainer />
+</div>
+
+@code {
+    private bool ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.Changed += OnAuthChanged;
+        await Auth.InitAsync();
+        ready = true;
+        if (!Auth.IsLoggedIn && !Nav.ToBaseRelativePath(Nav.Uri).StartsWith("login"))
+            Nav.NavigateTo("login");
+    }
+
+    private void OnAuthChanged()
+    {
+        if (!Auth.IsLoggedIn && ready) Nav.NavigateTo("login");
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task Logout() => await Auth.LogoutAsync();
+
+    public void Dispose() => Auth.Changed -= OnAuthChanged;
+}

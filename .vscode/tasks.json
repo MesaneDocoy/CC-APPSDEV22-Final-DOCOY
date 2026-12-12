@@ -1,0 +1,45 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build-api",
+      "command": "dotnet", "type": "process",
+      "args": ["build", "${workspaceFolder}/StudentAnalyzer.Api/StudentAnalyzer.Api.csproj"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "run-api",
+      "command": "dotnet", "type": "process",
+      "args": ["watch", "run", "--project", "${workspaceFolder}/StudentAnalyzer.Api", "--launch-profile", "http"],
+      "isBackground": true, "problemMatcher": []
+    },
+    {
+      "label": "run-client",
+      "command": "dotnet", "type": "process",
+      "args": ["watch", "run", "--project", "${workspaceFolder}/StudentAnalyzer.Client", "--launch-profile", "http"],
+      "isBackground": true, "problemMatcher": []
+    },
+    {
+      "label": "run-both",
+      "dependsOn": ["run-api", "run-client"],
+      "dependsOrder": "parallel",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "ef-add-migration",
+      "command": "dotnet", "type": "process",
+      "args": ["ef", "migrations", "add", "${input:migrationName}", "--project", "${workspaceFolder}/StudentAnalyzer.Api"],
+      "problemMatcher": []
+    },
+    {
+      "label": "ef-update-database",
+      "command": "dotnet", "type": "process",
+      "args": ["ef", "database", "update", "--project", "${workspaceFolder}/StudentAnalyzer.Api"],
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    { "id": "migrationName", "type": "promptString", "description": "Migration name", "default": "InitialCreate" }
+  ]
+}

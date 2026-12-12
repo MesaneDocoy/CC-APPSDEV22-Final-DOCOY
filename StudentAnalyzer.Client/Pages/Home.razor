@@ -1,0 +1,68 @@
+@page "/"
+@inject StudentApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+
+<div class="page-head">
+    <div><h2>Dashboard</h2><p class="muted">Risk overview across your students and subjects</p></div>
+    <button class="btn" @onclick="Load">Refresh</button>
+</div>
+
+@if (loading) { <div class="skeleton"></div><div class="skeleton"></div> }
+else if (error != null) { <div class="alert error">@error</div> }
+else
+{
+    <div class="stats">
+        <div class="card stat"><div class="num">@rows.Count</div><div class="muted">Enrollments tracked</div></div>
+        <div class="card stat"><div class="num red">@rows.Count(r => r.Risk == "High")</div><div class="muted">High risk</div></div>
+        <div class="card stat"><div class="num amber">@rows.Count(r => r.Risk == "Medium")</div><div class="muted">Medium risk</div></div>
+        <div class="card stat"><div class="num green">@rows.Count(r => r.Risk == "Low")</div><div class="muted">Low risk</div></div>
+    </div>
+
+    <h3>Needs attention</h3>
+    @if (!atRisk.Any()) { <p class="muted">No at-risk students right now.</p> }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>Student</th><th>Subject</th><th>Grade avg</th><th>Attendance</th><th>Predicted</th><th>Risk</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in atRisk)
+            {
+                <tr>
+                    <td>@r.StudentName</td>
+                    <td>@r.SubjectCode</td>
+                    <td>@r.GradeAverage%</td>
+                    <td>@r.AttendancePct%</td>
+                    <td>@r.PredictedGrade%</td>
+                    <td><RiskBadge Risk="@r.Risk" /></td>
+                    <td><a class="btn small" href="students/@r.StudentId">Open</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<AnalysisDto> rows = new();
+    private bool loading = true;
+    private string? error;
+    private IEnumerable<AnalysisDto> atRisk => rows.Where(r => r.Risk is "High" or "Medium")
+        .OrderBy(r => r.Risk == "High" ? 0 : 1).ThenBy(r => r.GradeAverage);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.InitAsync();
+        if (!Auth.IsLoggedIn) { Nav.NavigateTo("login"); return; }
+        if (Auth.Role == "Student") { Nav.NavigateTo("my-progress"); return; }
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true; error = null;
+        try { rows = await Api.GetOverviewAsync(); }
+        catch (ApiException ex) { error = ex.Message; }
+        loading = false;
+    }
+}

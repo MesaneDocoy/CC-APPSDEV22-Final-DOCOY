@@ -1,0 +1,55 @@
+@page "/my-progress"
+@inject StudentApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+
+<div class="page-head">
+    <div><h2>My Progress</h2><p class="muted">Your grades, attendance and study recommendations</p></div>
+    <button class="btn" @onclick="Load">Refresh</button>
+</div>
+
+@if (loading) { <div class="skeleton"></div><div class="skeleton"></div> }
+else if (error != null) { <div class="alert error">@error</div> }
+else
+{
+    @if (!data.Analyses.Any()) { <p class="muted">You are not enrolled in any subjects yet.</p> }
+    <div class="grid3">
+        @foreach (var a in data.Analyses)
+        {
+            <div class="card">
+                <div class="between"><strong>@a.SubjectCode</strong><RiskBadge Risk="@a.Risk" /></div>
+                <div class="muted small">@a.SubjectName</div>
+                <hr />
+                <div>Grade average: <strong>@a.GradeAverage%</strong></div>
+                <div>Attendance: <strong>@a.AttendancePct%</strong></div>
+                <div>Participation: <strong>@a.ParticipationAvg / 5</strong></div>
+                <div>Predicted final: <strong>@a.PredictedGrade%</strong></div>
+            </div>
+        }
+    </div>
+
+    <h3>Study recommendations</h3>
+    @if (!data.Reports.Any()) { <p class="muted">Your teacher has not generated a study plan yet.</p> }
+    @foreach (var r in data.Reports) { <AiReportCard Report="r" /> }
+}
+
+@code {
+    private ProgressDto data = new();
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.InitAsync();
+        if (!Auth.IsLoggedIn) { Nav.NavigateTo("login"); return; }
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true; error = null;
+        try { data = await Api.GetMyProgressAsync(); }
+        catch (ApiException ex) { error = ex.Message; }
+        loading = false;
+    }
+}
